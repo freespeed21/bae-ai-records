@@ -18,8 +18,9 @@ notify pgrst, 'reload schema';
 `;
 module.exports = async (req, res) => {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST만 가능해요' });
-  const url = process.env.POSTGRES_URL_NON_POOLING || process.env.POSTGRES_URL;
-  if (!url) return res.status(500).json({ error: '데이터베이스 연결 정보가 없어요.' });
+  const urls = [process.env.POSTGRES_URL, process.env.POSTGRES_PRISMA_URL, process.env.POSTGRES_URL_NON_POOLING].filter(Boolean);
+  const errs = [];
+  for (const url of urls) {
   const client = new Client({ connectionString: url.replace(/[?&]sslmode=[^&]*/, ''), ssl: { rejectUnauthorized: false } });
   try {
     await client.connect();
@@ -27,6 +28,8 @@ module.exports = async (req, res) => {
     const r = await client.query("select relrowsecurity from pg_class where oid = 'public.inquiries'::regclass");
     return res.status(200).json({ ok: true, rls: r.rows[0] && r.rows[0].relrowsecurity });
   } catch (e) {
-    return res.status(500).json({ error: '표를 만들지 못했어요', detail: String(e.message).slice(0, 200) });
+    errs.push(String(e.message).slice(0, 120));
   } finally { await client.end().catch(() => {}); }
+  }
+  return res.status(500).json({ error: '표를 만들지 못했어요', detail: errs });
 };
